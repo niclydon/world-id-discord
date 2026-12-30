@@ -318,6 +318,40 @@ describe('authOptions signIn callback', () => {
     )
   })
 
+  it.each([
+    ['no permissions', [{ id: 'guild-admin', name: 'Admin Guild', owner: false }]],
+    ['unreadable permissions', [partialGuild({ id: 'guild-admin', permissions: 'admin' })]],
+    ['no id', [{ name: 'Admin Guild', owner: true, permissions: '8' }]],
+    ['an empty entry', [null]],
+    [
+      'the same guild twice',
+      [
+        partialGuild({ id: 'guild-admin', permissions: '8' }),
+        partialGuild({ id: 'guild-admin', permissions: '8' }),
+      ],
+    ],
+  ])('rejects without throwing when the user guild list has %s', async (_case, userGuilds) => {
+    mockGuildEndpoints(userGuilds as RESTAPIPartialCurrentUserGuild[], [
+      partialGuild({ id: 'guild-admin' }),
+    ])
+
+    await expect(callSignIn(makeAccount())).resolves.toBe(false)
+
+    expect(createGuildCommands).not.toHaveBeenCalled()
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('reason=no-guild-in-token-response,guild-lookup-failed')
+    )
+  })
+
+  it('resolves from a user guild list at the 200 guild limit', async () => {
+    mockGuildEndpoints(
+      [...botGuildPage(1000, 199), partialGuild({ id: '1199', permissions: '8' })],
+      [partialGuild({ id: '1199' })]
+    )
+
+    await expect(callSignIn(makeAccount())).resolves.toBe(true)
+  })
+
   it('rejects when Discord answers the guild lookup with an error status', async () => {
     fetchMock.mockResolvedValue(new Response('server error', { status: 500 }))
 

@@ -43,6 +43,30 @@ const fetchCurrentUserGuildPage = async (
   return guilds as RESTAPIPartialCurrentUserGuild[]
 }
 
+// One page is the whole list: 200 is the most guilds a user can join, and
+// Discord documents that reading a user's guilds needs no pagination.
+// https://discord.com/developers/docs/resources/user#get-current-user-guilds
+const fetchUserGuilds = async (
+  accessToken: string
+): Promise<RESTAPIPartialCurrentUserGuild[]> => {
+  const guilds = await fetchCurrentUserGuildPage(`Bearer ${accessToken}`)
+  const seenGuildIds = new Set<string>()
+
+  for (const guild of guilds) {
+    if (
+      !guild ||
+      typeof guild.id !== 'string' ||
+      seenGuildIds.has(guild.id) ||
+      !/^\d+$/.test(guild.permissions)
+    ) {
+      throw new Error('Discord guild lookup returned a repeated or invalid guild')
+    }
+    seenGuildIds.add(guild.id)
+  }
+
+  return guilds
+}
+
 const fetchBotGuilds = async (botToken: string): Promise<RESTAPIPartialCurrentUserGuild[]> => {
   const guilds: RESTAPIPartialCurrentUserGuild[] = []
   const seenGuildIds = new Set<string>()
@@ -93,7 +117,7 @@ export const resolveSignInGuild = async (
   botToken: string
 ): Promise<SignInGuildResolution> => {
   const guildLists = await Promise.all([
-    fetchCurrentUserGuildPage(`Bearer ${accessToken}`),
+    fetchUserGuilds(accessToken),
     fetchBotGuilds(botToken),
   ]).catch(() => null)
 
